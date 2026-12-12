@@ -25,7 +25,7 @@ Cadence has three musical types, each built from the previous one:
 |------|---------|---------|----------|
 | `Note` | a pitch and a waveform | **What is played**, and by which instrument | `C4`, `G#5`, `C2 @ square` |
 | `Step` | a `[Note]` and a duration | What is struck **at one instant**, and for how long | `C4:1`, `[C4, E4, G4]:4`, `_:1/2` |
-| `Loop` | a list of voices, each voice being a `[Step]` | A piece of music | `line([C4:1, E4:1])` |
+| `Loop` | a list of voices, each voice being a `[Step]` | A piece of music | `loop([C4:1, E4:1])` |
 
 - **Note**. A note has no duration. Adding an integer to a note transposes it by that many semitones and keeps its waveform. `C4 + 7` is `G4`. A note literal uses the `sine` waveform; `C2 @ square` is the same pitch played by a square wave.
 
@@ -33,14 +33,34 @@ Cadence has three musical types, each built from the previous one:
  
 - **Loop**. A loop is a piece of music with a duration. It is stored as a list of voices. Inside a voice, the order of the steps is the order in which they are played. Each step starts when the previous one ends. The voices of a loop all start together and all have the same total duration, which is the duration of the loop. Two voices may divide that duration differently, which is how polyrhythms and held notes under a melody are written.
 
-  A voice is not a type of the language. A program never names or handles a voice, only loops. Voices only appear as the result of the three ways to build a loop. `line` makes a loop with one voice, `&` stacks voices, and `+` extends them.
+  A voice is not a type of the language. A program never names or handles a voice, only loops. Voices only appear as the result of the three ways to build a loop. `loop` makes a loop with one voice, `&` stacks voices, and `+` extends them.
+
+### Note algebra
+
+Notes behave like points on a line, and integers like distances in semitones between them:
+
+| Expression | Type | Meaning | Example |
+|------------|------|---------|---------|
+| `note + n`, `note - n` | `Note` | The note transposed up or down by `n` semitones. The waveform is kept. | `C4 + 7` is `G4` |
+| `a - b` | `Int` | The interval from `b` to `a`, in semitones. The waveforms are ignored. | `G4 - C4` is `7` |
+| `a == b`, `a != b`, `a < b`, `a <= b`, `a > b`, `a >= b` | `Bool` | Compares the pitches. The waveforms are ignored. | `C4 == C4 @ square` is `true` |
+
+Every operator of this table looks only at the pitch. The waveform of a note is read with `wave`: `wave(C4 @ square)` is `square`, and two waveforms can be compared with `==` and `!=`.
+
+Adding two notes has no musical meaning, so `a + b` is a type error. A transposition that leaves the supported range, from `C0` to `B9`, is a runtime error.
 
 ### Waveforms
 
-A fourth type, `Waveform`, has four values: `sine`, `square`, `saw` and `triangle`. The `@` operator assigns a waveform:
+A fourth type, `Waveform`, has four values: `sine`, `square`, `saw` and `triangle`. The `@` operator assigns a waveform to anything that contains notes. `x @ w` returns a copy of `x` in which every note uses the waveform `w`, and `x` can be:
 
-- `note @ w` returns the note played with the waveform `w`.
-- `loop @ w` returns a copy of the loop in which every note uses the waveform `w`.
+| Left operand | Example |
+|--------------|---------|
+| a `Note` | `C2 @ square` |
+| a `[Note]` | `[C4, E4, G4] @ saw` |
+| a `Step` | `C4:1 @ triangle` |
+| a `Loop` | `loop([C4:1, E4:1]) @ square` |
+
+`@` and `:` work the same way: each attaches a property to the value on its left, a waveform for `@` and a duration for `:`.
 
 A waveform is an ordinary value, so it can be bound to a name or passed to a function.
 
@@ -52,9 +72,15 @@ A waveform is an ordinary value, so it can be bound to a name or passed to a fun
 
 Every operator keeps the rule that all the voices of a loop have the same duration. Where a voice would be shorter, it is completed with a rest.
 
-### Standard library
+### Built-in functions
 
-- `line(steps: [Step]) -> Loop` builds a loop with a single voice that plays the steps one after the other.
+These functions are implemented in the interpreter, not written in Cadence. They are the only way to build a loop from steps, and to read back the waveform of a note or the duration of a step.
+
+- `loop(steps: [Step]) -> Loop` builds a loop with a single voice that plays the steps one after the other.
+- `wave(note: Note) -> Waveform` returns the waveform of a note: `wave(C2 @ square)` is `square`.
+- `duration(step: Step) -> Number` returns the duration of a step, in beats: `duration(C4:1/2)` is `1/2`.
+
+Depending on how the development will go, more function might be added to the standard library.
 
 ## Example
 
@@ -68,15 +94,15 @@ triad(root: Note) -> [Note] := [for i in major yield root + i]
 # A function that transforms a list of degrees into a progression of chords,
 # each chord being a step of four beats
 progression(tonic: Note, degrees: [Int]) -> Loop :=
-    line([for d in degrees yield triad(tonic + d):4])
+    loop([for d in degrees yield triad(tonic + d):4])
 
 # A recursive function. An arpeggio climbing one octave per call
 climb(root: Note, octaves: Int) -> Loop :=
-    if octaves == 0 then line([root:2])
-    else line([for n in triad(root) yield n:1]) + climb(root + 12, octaves - 1)
+    if octaves == 0 then loop([root:2])
+    else loop([for n in triad(root) yield n:1]) + climb(root + 12, octaves - 1)
 
 harmony := progression(C4, [0, 5, 7, 0])
-bass    := line([C2:1, _:1, C2:1/2, C2:1/2, _:1]) @ square
+bass    := loop([C2:1, _:1, C2:1/2, C2:1/2, _:1]) @ square
 ending  := climb(C4, 2) @ triangle
 song    := (harmony & bass * 4) * 2 + ending
 
