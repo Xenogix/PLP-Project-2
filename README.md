@@ -46,7 +46,7 @@ Notes behave like points on a line, and integers like distances in semitones bet
 
 Every operator of this table looks only at the pitch. The waveform of a note is read with `wave`. For example, `wave(C4@square)` is `square`. Two waveforms can be compared with `==` and `!=`.
 
-Adding two notes has no musical meaning, so `a + b` is a type error. A transposition that leaves the supported range, from `C0` to `B9`, is a runtime error.
+Adding two notes has no musical meaning, so `a + b` is a type error. A transposition that leaves the supported range, from `A0` to `G9`, is a runtime error.
 
 ### Waveforms
 
@@ -83,14 +83,28 @@ Depending on how the development will go, more function might be added to the st
 
 ## Syntax
 
-### Grammar
-
 ```ebnf
-```
 
-### Tokens
+<int>           ::= <digit> { <digit> }
+<fraction>      ::= <digit> '/' <digit>
+<string>        ::= '"' { <character } '"'
+<bool>          ::= 'true' | 'false'
+<note>          ::= <pitch> [ '#' |  ] <digit>
+<waveform>      ::= 'sine' | 'square' | 'saw' | 'triangle'
 
-```ebnf
+<list>          ::= '[' [ <expr> { ',' <expr> } ] ']'
+<comprehension> ::= '[' 'for' <identifier> 'in' <expr> 'yield' <expr> ']'
+
+<identifier>    ::= <lowercase> { <uppercase> | <lowercase> | <digit> | '_' }
+
+<call>          ::= <identifier> '(' [ <expr> { ',' <expr> } ] ')'
+
+<digit>         ::= '0' | '1' | ... | '9'
+<lowercase>     ::= 'a' | 'b' | ... | 'z'
+<uppercase>     ::= 'A' | 'B' | ... | 'Z'
+<character>     ::= any character but '"' and EOL
+<pitch>         ::= 'A' | 'B' | ... | 'G'
+<type>          ::= 'Int' | 'Fraction' | 'Bool' | 'Note' | 'Step' | 'Waveform' | '[' <type> ']'
 ```
 
 ### Operator precedence
@@ -125,6 +139,7 @@ The types are:
 |------|--------|
 | `Int` | Whole numbers, used for semitones, repetitions and tempos |
 | `Fraction` | Exact fractions, used for durations in beats |
+| `String` | Characters |
 | `Bool` | `true` and `false` |
 | `Note`, `Step`, `Loop`, `Waveform` | The musical types described in *Key concepts* |
 | `[T]` | A list whose elements all have the type `T` |
