@@ -83,7 +83,33 @@ Depending on how the development will go, more function might be added to the st
 
 ## Syntax
 
-TODO: the context-free grammar of Cadence in EBNF.
+### Grammar
+
+```ebnf
+```
+
+### Tokens
+
+```ebnf
+```
+
+### Operator precedence
+
+From the lowest to the highest:
+
+| Level | Operators |
+|-------|-----------|
+| 1 | `if ... then ... else ...` |
+| 2 | `or` |
+| 3 | `and` |
+| 4 | `not` |
+| 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` |
+| 6 | `&` |
+| 7 | `+`, `-` |
+| 8 | `:`, `@` |
+| 9 | `*`, `/` |
+| 10 | unary `-` |
+
 
 ## Typing
 
