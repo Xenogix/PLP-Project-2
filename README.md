@@ -8,7 +8,8 @@ Cadence is a small programming language for writing musical loops, combining the
 
 Cadence is a **functional** language:
 
-- A program is a list of definitions. A definition binds a name to a value with `:=`. There is no assignment, and a value never changes.
+- A program is a list of statements, and most of them are definitions. A definition binds a name to a value with `:=`. There is no assignment, and a value never changes.
+- A name is defined only once, and before it is used. A function can still call itself.
 - Every construct that computes something is an expression, including `if ... then ... else ...`.
 - Functions are defined by an expression and may be recursive.
 - Repetition is written with recursion and with list comprehensions (`[for x in xs yield ...]`), not with loop statements.
@@ -46,7 +47,9 @@ Notes behave like points on a line, and integers like distances in semitones bet
 
 Every operator of this table looks only at the pitch. The waveform of a note is read with `wave`. For example, `wave(C4@square)` is `square`. Two waveforms can be compared with `==` and `!=`.
 
-Adding two notes has no musical meaning, so `a + b` is a type error. A transposition that leaves the supported range, from `A0` to `G9`, is a runtime error.
+Adding two notes has no musical meaning, so `a + b` is a type error. The supported range goes from `C0` to `B9`, and a transposition that leaves it is a runtime error.
+
+Two spellings of the same pitch are the same note. `E#4` is `F4` and `B#4` is `C5`, so `E#4 == F4` is `true`, and both are printed as `F4`.
 
 ### Waveforms
 
@@ -56,7 +59,7 @@ A fourth type, `Waveform`, has four values: `sine`, `square`, `saw` and `triangl
 |--------------|---------|
 | a `Note` | `C2@square` |
 | a `[Note]` | `[C4, E4, G4]@saw` |
-| a `Step` | `C4:1@triangle` |
+| a `Step` | `(C4:1)@triangle` |
 | a `Loop` | `loop([C4:1, E4:1])@square` |
 
 `@` and `:` work the same way. Each attaches a property to the value on its left, a waveform for `@` and a duration for `:`.
@@ -79,7 +82,7 @@ These functions are implemented in the interpreter, not written in Cadence. They
 - `wave(note: Note) -> Waveform` returns the waveform of a note. `wave(C2@square)` is `square`.
 - `duration(step: Step) -> Fraction` returns the duration of a step, in beats. `duration(C4:1/2)` is `1/2`.
 
-Depending on how the development will go, more function might be added to the standard library.
+Depending on how the development goes, more functions may be added to the standard library.
 
 ## Syntax
 
@@ -98,10 +101,11 @@ Depending on how the development will go, more function might be added to the st
 <and>           ::= <not> { 'and' <not> }
 <not>           ::= 'not' <not> | <comparison>
 <comparison>    ::= <stack> [ ( '==' | '!=' | '<' | '<=' | '>' | '>=' ) <stack> ]
-<stack>         ::= <sum> { '&' <sum> }
-<sum>           ::= <attach> { ( '+' | '-' ) <attach> }
-<attach>        ::= <term> { ( ':' | '@' ) <term> }
-<term>          ::= <unary> { ( '*' | '/' ) <unary> }
+<stack>         ::= <timed> { '&' <timed> }
+<timed>         ::= <sum> { ':' <sum> }
+<sum>           ::= <term> { ( '+' | '-' ) <term> }
+<term>          ::= <voiced> { ( '*' | '/' ) <voiced> }
+<voiced>        ::= <unary> { '@' <unary> }
 <unary>         ::= '-' <unary> | <primary>
 <primary>       ::= <int> | <bool> | <note> | <waveform> | '_'
                     | <identifier>
@@ -129,6 +133,21 @@ Depending on how the development will go, more function might be added to the st
 <type>          ::= 'Int' | 'Fraction' | 'Bool' | 'Note' | 'Step' | 'Loop' | 'Waveform' | '[' <type> ']'
 ```
 
+A comment starts with `//` and runs to the end of the line. Spaces and line breaks between tokens are ignored.
+
+### Reserved words
+
+The following words are keywords and cannot be used as identifiers:
+
+```text
+if    then    else    for     in      yield
+and   or      not     true    false
+print play    export  at      to
+sine  square  saw     triangle
+```
+
+`loop`, `wave` and `duration` are not keywords. They are the names of the built-in functions, and a program cannot define them again.
+
 ### Operator precedence
 
 From the lowest to the highest:
@@ -141,12 +160,17 @@ From the lowest to the highest:
 | 4 | `not` | right |
 | 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` | none |
 | 6 | `&` | left |
-| 7 | `+`, `-` | left |
-| 8 | `:`, `@` | left |
+| 7 | `:` | left |
+| 8 | `+`, `-` | left |
 | 9 | `*`, `/` | left |
-| 10 | unary `-` | right |
+| 10 | `@` | left |
+| 11 | unary `-` | right |
 
-Every binary operator except the comparisons is left-associative, so `a - b - c` is `(a - b) - c` and `C4:1@square` is `(C4:1)@square`.
+Every binary operator except the comparisons is left-associative, so `a - b - c` is `(a - b) - c`.
+
+`:` binds more loosely than the arithmetic operators, so both of its operands can be computed without parentheses. `C4 + 7:1/2` is `(C4 + 7):(1/2)`. `@` binds more tightly than every other binary operator, so `bass@square * 4` is `(bass@square) * 4`. As a consequence, the waveform of a step is written before its duration, as in `C4@square:1`, or with parentheses, as in `(C4:1)@square`.
+
+
 The prefix operators and the conditional are right-associative: `not not a` is `not (not a)`, and the `else` branch of a conditional extends as far to the right as possible, so `if a then b else if c then d else e` nests the second conditional in the `else` branch of the first.
 
 Comparisons are not associative. `a == b == c` and `1 < x < 2` are syntax errors, because the left-associative reading `(a == b) == c` compares a `Bool` to `c` and does not mean that the three values are equal.
@@ -159,6 +183,7 @@ Cadence is **statically typed**. The semantic analyzer checks every expression b
 - The parameters and the result of a function are annotated, as in `triad(root: Note) -> [Note] := ...`.
 - The type of a name defined with `:=` is the type of its expression and is not written. `major := [0, 4, 7]` is a `[Int]`.
 - There is a single implicit conversion. An `Int` is accepted where a `Fraction` is expected, so a duration of one beat is written `C4:1`. Nothing else is converted. A `Note` is not accepted where a `Step` is expected, so `loop([C4])` is a type error and `loop([C4:1])` is correct.
+- The empty list `[]` has no type of its own. It takes the list type expected where it appears: the type of a parameter, the result type of a function, the other branch of a conditional, or the other elements of an enclosing list. `loop([])` is accepted because `loop` expects a `[Step]`. Where nothing gives it a type, as in `x := []` or `print []`, it is a type error.
 
 The types are:
 
@@ -170,9 +195,16 @@ The types are:
 | `Note`, `Step`, `Loop`, `Waveform` | The musical types described in *Key concepts* |
 | `[T]` | A list whose elements all have the type `T` |
 
-Dividing two `Int` with `/` always gives a `Fraction` in lowest terms. `1/2` is a half and `4/2` is `2`. There is no integer division and no floating-point number, so durations are always compared exactly.
+### Numbers and booleans
 
-An operator is accepted only for the combinations of types listed in *Key concepts*. Any other combination, such as `C4 + G4` or `harmony & 3`, is a type error.
+A number is an `Int` or a `Fraction`. The operators on numbers and on `Bool` are:
+
+- `+`, `-`, `*` and unary `-` compute on numbers. The result is an `Int` when every operand is an `Int`, and a `Fraction` otherwise.
+- `/` divides two numbers and always gives a `Fraction` in lowest terms. `1/2` is a half and `4/2` is `2`. There is no integer division and no floating-point number, so durations are always compared exactly.
+- `==`, `!=`, `<`, `<=`, `>` and `>=` compare two numbers and give a `Bool`. An `Int` can be compared with a `Fraction`, so `2 == 4/2` is `true`.
+- `and`, `or` and `not` take `Bool` operands and give a `Bool`. Two `Bool` can also be compared with `==` and `!=`.
+
+An operator is accepted only for the combinations of types listed here and in *Key concepts*. Any other combination, such as `C4 + G4` or `harmony & 3`, is a type error.
 
 ## Execution model
 
@@ -186,24 +218,24 @@ Cadence is **interpreted**. The implementation has five stages:
 
 A separate audio backend, outside the language stages, turns a loop into sound. It walks each voice, accumulates the step durations to find when each note starts, and renders the resulting flat list of notes (start, duration, pitch, waveform). Two statements use it:
 
-- `export loop at tempo to "file.wav"` writes a WAV file.
-- `play loop at tempo` plays the loop directly, which makes the REPL usable as a small instrument. It relies on the audio player of the system.
+- `export song at 120 to "file.wav"` writes a WAV file.
+- `play song at 120` plays the loop directly, which makes the REPL usable as a small instrument. It relies on the audio player of the system.
 
 ## Example
 
 ```text
-# The intervals of a major chord, in semitones
+// The intervals of a major chord, in semitones
 major := [0, 4, 7]
 
-# A function that transforms a note into the three notes of a major triad
+// A function that transforms a note into the three notes of a major triad
 triad(root: Note) -> [Note] := [for i in major yield root + i]
 
-# A function that transforms a list of degrees into a progression of chords,
-# each chord being a step of four beats
+// A function that transforms a list of degrees into a progression of chords,
+// each chord being a step of four beats
 progression(tonic: Note, degrees: [Int]) -> Loop :=
     loop([for d in degrees yield triad(tonic + d):4])
 
-# A recursive function. An arpeggio climbing one octave per call
+// A recursive function. An arpeggio climbing one octave per call
 climb(root: Note, octaves: Int) -> Loop :=
     if octaves == 0 then loop([root:2])
     else loop([for n in triad(root) yield n:1]) + climb(root + 12, octaves - 1)
