@@ -84,45 +84,72 @@ Depending on how the development will go, more function might be added to the st
 ## Syntax
 
 ```ebnf
+<main>          ::= { <statement> }
+<statement>     ::= <definition>
+                    | 'print' <expr>
+                    | 'play' <expr> 'at' <expr>
+                    | 'export' <expr> 'at' <expr> 'to' <filepath>
+<expr>          ::= 'if' <expr> 'then' <expr> 'else' <expr> | <or>
 
-<int>           ::= <digit> { <digit> }
-<fraction>      ::= <digit> '/' <digit>
-<string>        ::= '"' { <character } '"'
-<bool>          ::= 'true' | 'false'
-<note>          ::= <pitch> [ '#' |  ] <digit>
-<waveform>      ::= 'sine' | 'square' | 'saw' | 'triangle'
+<definition>    ::= <identifier> [ '(' [ <param> { ',' <param> } ] ')' '->' <type> ] ':=' <expr>
+<param>         ::= <identifier> ':' <type>
 
-<list>          ::= '[' [ <expr> { ',' <expr> } ] ']'
-<comprehension> ::= '[' 'for' <identifier> 'in' <expr> 'yield' <expr> ']'
+<or>            ::= <and> { 'or' <and> }
+<and>           ::= <not> { 'and' <not> }
+<not>           ::= 'not' <not> | <comparison>
+<comparison>    ::= <stack> [ ( '==' | '!=' | '<' | '<=' | '>' | '>=' ) <stack> ]
+<stack>         ::= <sum> { '&' <sum> }
+<sum>           ::= <attach> { ( '+' | '-' ) <attach> }
+<attach>        ::= <term> { ( ':' | '@' ) <term> }
+<term>          ::= <unary> { ( '*' | '/' ) <unary> }
+<unary>         ::= '-' <unary> | <primary>
+<primary>       ::= <int> | <bool> | <note> | <waveform> | '_'
+                    | <identifier>
+                    | <call>
+                    | <list>
+                    | <comprehension>
+                    | '(' <expr> ')'
 
 <identifier>    ::= <lowercase> { <uppercase> | <lowercase> | <digit> | '_' }
-
 <call>          ::= <identifier> '(' [ <expr> { ',' <expr> } ] ')'
+
+<int>           ::= <digit> { <digit> }
+<bool>          ::= 'true' | 'false'
+<note>          ::= <pitch> [ '#' ] <digit>
+<waveform>      ::= 'sine' | 'square' | 'saw' | 'triangle'
+<list>          ::= '[' [ <expr> { ',' <expr> } ] ']'
+<comprehension> ::= '[' 'for' <identifier> 'in' <expr> 'yield' <expr> ']'
 
 <digit>         ::= '0' | '1' | ... | '9'
 <lowercase>     ::= 'a' | 'b' | ... | 'z'
 <uppercase>     ::= 'A' | 'B' | ... | 'Z'
-<character>     ::= any character but '"' and EOL
 <pitch>         ::= 'A' | 'B' | ... | 'G'
-<type>          ::= 'Int' | 'Fraction' | 'Bool' | 'Note' | 'Step' | 'Waveform' | '[' <type> ']'
+<filepath>      ::= '"' <pathchar> { <pathchar> } '"'
+<pathchar>      ::= any character except '"' and a line break
+<type>          ::= 'Int' | 'Fraction' | 'Bool' | 'Note' | 'Step' | 'Loop' | 'Waveform' | '[' <type> ']'
 ```
 
 ### Operator precedence
 
 From the lowest to the highest:
 
-| Level | Operators |
-|-------|-----------|
-| 1 | `if ... then ... else ...` |
-| 2 | `or` |
-| 3 | `and` |
-| 4 | `not` |
-| 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` |
-| 6 | `&` |
-| 7 | `+`, `-` |
-| 8 | `:`, `@` |
-| 9 | `*`, `/` |
-| 10 | unary `-` |
+| Level | Operators | Associativity |
+|-------|-----------|---------------|
+| 1 | `if ... then ... else ...` | right |
+| 2 | `or` | left |
+| 3 | `and` | left |
+| 4 | `not` | right |
+| 5 | `==`, `!=`, `<`, `<=`, `>`, `>=` | none |
+| 6 | `&` | left |
+| 7 | `+`, `-` | left |
+| 8 | `:`, `@` | left |
+| 9 | `*`, `/` | left |
+| 10 | unary `-` | right |
+
+Every binary operator except the comparisons is left-associative, so `a - b - c` is `(a - b) - c` and `C4:1@square` is `(C4:1)@square`.
+The prefix operators and the conditional are right-associative: `not not a` is `not (not a)`, and the `else` branch of a conditional extends as far to the right as possible, so `if a then b else if c then d else e` nests the second conditional in the `else` branch of the first.
+
+Comparisons are not associative. `a == b == c` and `1 < x < 2` are syntax errors, because the left-associative reading `(a == b) == c` compares a `Bool` to `c` and does not mean that the three values are equal.
 
 
 ## Typing
@@ -139,7 +166,6 @@ The types are:
 |------|--------|
 | `Int` | Whole numbers, used for semitones, repetitions and tempos |
 | `Fraction` | Exact fractions, used for durations in beats |
-| `String` | Characters |
 | `Bool` | `true` and `false` |
 | `Note`, `Step`, `Loop`, `Waveform` | The musical types described in *Key concepts* |
 | `[T]` | A list whose elements all have the type `T` |
